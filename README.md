@@ -4,6 +4,12 @@
 
 目前在一台 AirWater A3S（设备类型 20）上日常使用约一周。目标板为 ESP32-S3 N16R8。手动五档是网页风量预设，机身各档对应值待校准。调整目标湿度需要设备上报完整设置。每周定时以北京时间执行，控制器断电后重新打开网页可完成校时。
 
+## 界面截图
+
+| 首页演示 | 新增定时 · iPhone 实拍 | 缺水时的首页 · iPhone 实拍 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/dashboard-demo.jpg" width="220" alt="手机控制页演示，显示湿度、水位、智能模式和每周定时"> | <img src="docs/screenshots/schedule-iphone.jpg" width="220" alt="新增定时弹窗，显示时间滚轮、重复、执行动作和开机模式"> | <img src="docs/screenshots/no-water-iphone.jpg" width="220" alt="加湿器缺水时的手机实拍，设备在线，控制按钮灰显"> |
+
 ## 编译和使用
 
 1. 准备 Arduino CLI、ESP32-S3 N16R8 开发板和 USB 数据线。安装并使用 Espressif Arduino-ESP32 3.3.12。
