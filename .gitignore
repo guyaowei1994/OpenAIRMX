@@ -7,3 +7,11 @@ __pycache__/
 *.log
 .env*
 .DS_Store
+!firmware/OpenAIRMX-S3-OTA.bin
+!firmware/boot_app0.bin
+!firmware/bootloader.bin
+!firmware/partitions.bin
+.venv/
+*.pyc
+.openairmx/
+ota-*.txt

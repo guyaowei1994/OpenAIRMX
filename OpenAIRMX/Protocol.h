@@ -24,4 +24,35 @@ inline bool macBytes(std::string mac, std::array<unsigned, 6> &bytes) {
 inline std::string commandBody(unsigned cmd, long long time, const std::string &data) {
   return "\"cmdId\":" + std::to_string(cmd) + ",\"time\":" + std::to_string(time) + ",\"data\":" + data;
 }
+
+inline std::string airProBody(unsigned cmd, long long stamp, const std::string &data) {
+  return "\"cmdId\":" + std::to_string(cmd) + ",\"name\":\"" +
+      (cmd == 40 ? "instantPush" : "control") + "\",\"time\":" + std::to_string(stamp) +
+      ",\"from\":4,\"data\":" + data;
+}
+
+inline std::string commandTopic(bool pro, unsigned id) {
+  return pro ? "airmx/01/1/1/0/1/" + std::to_string(id) : toDevice(id);
+}
+
+inline bool reportTopic(bool pro, unsigned id, const std::string &topic) {
+  if (!pro) return topic == fromDevice(id);
+  const std::string suffix = "/1/1/" + std::to_string(id);
+  return topic.size() == 12 + suffix.size() && topic.compare(0,9,"airmx/01/") == 0 &&
+         (topic[9]=='0' || topic[9]=='1') && topic[10]=='/' &&
+         (topic[11]=='0' || topic[11]=='1') && topic.compare(12,suffix.size(),suffix)==0;
+}
+
+inline std::string proControl(const int *v) {
+  return "{\"power\":" + std::to_string(v[0]) + ",\"heatStatus\":" + std::to_string(v[3]) +
+         ",\"mode\":" + std::to_string(v[1]) + ",\"cadr\":" + std::to_string(v[2]) +
+         ",\"denoise\":" + std::to_string(v[4]) + "}";
+}
+
+template<class Used>
+unsigned allocateId(const std::array<unsigned, 6> &mac, Used used) {
+  unsigned id = mac[0] + (mac[1] << 8);
+  while (!id || used(id)) id = (id + 1) & 65535;
+  return id;
+}
 }

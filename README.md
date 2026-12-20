@@ -1,42 +1,81 @@
 # OpenAIRMX
 
-用一块 ESP32-S3 给秒新 AirWater A3S 恢复本地控制。手机连接家庭 Wi-Fi 后，直接在浏览器里开关机、切换模式、查看湿度、室温和水位，以及设置每周定时和倒计时关机。ESP32 独立处理配网、设备注册、MQTT 通信和网页服务，无需原厂云服务、Home Assistant 或常开的电脑。
+用一块 ESP32-S3 N16R8 集中管理家里的秒新 AirWater A3S 加湿器和 AirPro 新风机。手机连家庭 Wi-Fi，打开一个网址就能切换房间、看读数、设置不同的开关机时间。控制器独立提供热点、本地 DNS、HTTP 和 MQTT 服务，无需原厂云、Home Assistant 或常开电脑。
 
-目前在一台 AirWater A3S（设备类型 20）上日常使用约一周。目标板为 ESP32-S3 N16R8。手动五档是网页风量预设，机身各档对应值待校准。调整目标湿度需要设备上报完整设置。每周定时以北京时间执行，控制器断电后重新打开网页可完成校时。
+**v0.5.1** · 一台 A3S 实机已验证配对保留和状态接收。3 台 A3S 与 3 台 AirPro 混合运行通过软件模拟。AirPro 尚无真机验证，6 台是本版配置上限，未做六机实测。
+
+## 一句话安装
+
+将空白 ESP32-S3 N16R8 的原生 USB 口接到电脑，把下面这句话发给有本机终端和 USB 操作权限的 AI 助手。
+
+> 请按 https://github.com/guyaowei1994/OpenAIRMX/blob/main/INSTALL_AI.md 给我接在 USB 上的空白 ESP32-S3 N16R8 安装 OpenAIRMX，自动检查、烧录、验收并保存升级码，遇到已有数据先停下，完成后告诉我手机怎么连接。
+
+[AI 安装说明](INSTALL_AI.md) · [预编译固件](firmware/) · [升级文件](https://raw.githubusercontent.com/guyaowei1994/OpenAIRMX/main/firmware/OpenAIRMX-S3-OTA.bin) · [文件校验值](firmware/SHA256SUMS)
+
+已安装旧版的用户请先看[网页升级](#网页升级)。纯聊天环境无法直接操作 USB。首次家电配网和输入家中 Wi-Fi 密码需本人完成。
 
 ## 界面截图
 
-| 首页演示 | 新增定时 · iPhone 实拍 | 缺水时的首页 · iPhone 实拍 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/dashboard-demo.jpg" width="220" alt="手机控制页演示，显示湿度、水位、智能模式和每周定时"> | <img src="docs/screenshots/schedule-iphone.jpg" width="220" alt="新增定时弹窗，显示时间滚轮、重复、执行动作和开机模式"> | <img src="docs/screenshots/no-water-iphone.jpg" width="220" alt="加湿器缺水时的手机实拍，设备在线，控制按钮灰显"> |
+| 多设备与 AirPro · 模拟 | 加湿器首页 · 演示 | 新增定时 · iPhone 实拍 | 缺水提示 · iPhone 旧版实拍 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/airpro-demo.png" width="200" alt="多设备选择、AirPro 风量和滤网模拟数据"> | <img src="docs/screenshots/dashboard-demo.jpg" width="200" alt="湿度、水位和目标湿度演示"> | <img src="docs/screenshots/schedule-iphone.jpg" width="200" alt="新增定时弹窗"> | <img src="docs/screenshots/no-water-iphone.jpg" width="200" alt="旧版加湿器缺水时的手机界面"> |
 
-## 编译和使用
+## 添加设备
 
-1. 准备 Arduino CLI、ESP32-S3 N16R8 开发板和 USB 数据线。安装并使用 Espressif Arduino-ESP32 3.3.12。
-2. 在仓库目录运行以下命令。构建产物会写到 `build/`。
+1. 手机加入控制器热点 `miaoxin`，使用公开配网密码 `miaoxin666`，打开 [192.168.4.1](http://192.168.4.1/)。在「家庭 Wi-Fi」里设置 2.4 GHz 家庭网络。连接成功后，记下页面显示的家庭网址。手机切回家中 Wi-Fi，建议收藏这个网址。
+2. **新增 A3S** 时，仅对需要重新配网的设备操作。按[上游 A3S 配网说明](https://github.com/dext0r/airmx/tree/03ea159d004fbc7394931514aa56ef1f290a4c90#adding-the-humidifier-to-home-assistant)，长按电源和加水键约 3 秒会重置配网。先确认机型和机身说明，已连好的设备不用重置。控制页出现设备后，在「设备设置」选择实际用水并保存。当前支持类型 20。
+3. **新增 AirPro 新风机** 为实验功能。可按 [Open AIRMX 蓝牙配网项目](https://github.com/openairmx/setup) 使用支持 Web Bluetooth 的浏览器，将控制器热点的名称和密码提供给新风机。此处使用控制器热点参数。需实机核对蓝牙配网、设备注册、订阅与回报。密钥由控制器本地保存，未开放第三方页面最后的密钥导出接口，以本地设备列表和状态为准。
+4. 第二台完成注册后，首页上方会出现设备列表。点选对应的卡片，在「设备设置」里改成房间名。单台可直接打开 `/?unit=1`，第二台用 `/?unit=2`。离线设备保留原位置和定时。注册记录与设备身份绑定，暂不提供网页删除或重新绑定密钥。
+5. 每台设备分别保存最多 12 条每周定时，按北京时间执行。控制器重启后打开网页校时，校时前暂停执行。倒计时不跨重启，倒计时进行中不允许升级。设备离线时不会将操作转发给其他设备。
 
-   ```sh
-   arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-   arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-   OPENAIRMX_PROFILE=a3s sh build.sh
-   ```
+| 功能 | A3S 加湿器 | AirPro 新风机（待实测） |
+| --- | --- | --- |
+| 读数 | 当前湿度、温度、水位及来源 | 风量、转速、进风温度、三种滤网的原始百分比、电辅热状态 |
+| 控制 | 开关、智能、静音、手动、童锁、负离子 | 开关、智能、静音、手动、强力、降噪 |
+| 额外数据 | 目标湿度 40% 至 60%，需收到完整设置 | 检测仪有上报时显示 PM2.5、CO₂、TVOC |
+| 定时 | 每周、开机模式、目标湿度或风量、倒计时 | 每周、开机模式、手动风量、倒计时 |
 
-3. 首次安装时，可以在 Arduino IDE 中打开 `OpenAIRMX/OpenAIRMX.ino`，选择 ESP32S3 Dev Module。按 `build.sh` 配置 16 MB Flash、OPI PSRAM、硬件 USB CDC 和 `app3M_fat9M_16MB` 分区，并将 `-DOPENAIRMX_REAL_A3S` 加到 C++ 编译选项。也可用 Arduino CLI 对同一板型和分区执行完整上传。更新现有控制器时保留 NVS，以保留配网和定时。
-4. 控制器启动后会开出 `miaoxin` 热点。加湿器使用该型号原有的热点参数连接。手机可从同一热点打开 [控制器设置](http://192.168.4.1/)，在「家庭 Wi-Fi」里填写家里的 2.4 GHz Wi-Fi。配置成功后，切回家庭 Wi-Fi，使用页面显示的局域网地址。
+手动五档为网页风量预设，和机身档位的对应关系仍待校准。AirPro 的滤网百分比只显示原始值。电辅热暂时只读，发送其他命令时沿用设备回报值。
 
-网页在局域网内免登录，同网段的人可操作设备。请在你信任的家庭网络使用，保留路由器的入站限制。加湿器的注册和 MQTT 服务只在控制器热点提供。
+### 加湿器显示在线但不能控制
 
-## 本地测试
+先检查机身、水量和清洁状态。旧版在模式 5 时锁住了所有按钮。新版仍提示异常，仅在水位有读数且大于零、连接和时钟正常时允许手动尝试开关或切换模式。上报水位也可能滞后，请以机身为准。清洁期间或水位异常时请先处理设备提示。模式 5 下自动任务仍暂停。设备回报确认后才算操作成功。
+
+## 网页升级
+
+1. 下载 [OpenAIRMX-S3-OTA.bin](https://raw.githubusercontent.com/guyaowei1994/OpenAIRMX/main/firmware/OpenAIRMX-S3-OTA.bin)，对照[同版本 SHA-256](firmware/SHA256SUMS)。不要上传完整闪存镜像、分区表或引导文件。
+2. 在可信的家庭网络里打开控制页面，展开底部「固件升级」，选择文件，输入本机升级码，确认后保持供电。日常设备操作无需登录。升级码可用 [安装工具](INSTALL_AI.md) 的 `--save-key` 经 USB 重新读取。
+3. 控制器将新程序写入备用分区，检查芯片、版本系列标识及应用完整性，校验通过才切换启动分区。配对、家庭网络、设备名和每周定时保存在独立区域。重启后打开控制页，确认版本和设备重新在线，部分设备重连可能需要几分钟。
+4. 旧版没有升级入口时，需要通过 USB 安装一次带 OTA 的版本。不要向已有控制器写入整片镜像。保留旧配置的迁移需要确认实际分区和启动位置。
+
+控制页和升级接口使用明文 HTTP。仅在可信的本地网络使用，勿将端口开放到公网。配网热点参数属于公开信息，附近可连接热点的人也可能操作设备或更改家庭网络。升级需要单独的随机码，文件完整性检查不验证发布者身份，请只使用可信固件。不要分享升级码、家庭密码、设备密钥或闪存备份。
+
+## 诊断和开发
+
+- `GET /api/health` 返回固件版本、启动分区、运行秒数、热点客户端数、MQTT 会话数和时钟状态。客户端数可能包括手机。
+- `GET /api/state?unit=1` 返回单机状态和不含密钥的设备目录。多台时写操作必须明确指定 `unit`。命令和定时以设备的独立状态处理，未获确认会提示超时。
+- 参考 [A3S 社区协议](https://github.com/dext0r/airmx/tree/03ea159d004fbc7394931514aa56ef1f290a4c90)、[AirPro 注册](https://github.com/openairmx/server/blob/72e1c3cb3430a19cc4d5b1d1f57bc40be8d10036/server.mjs)、[AirPro 消息与设备字段](https://github.com/openairmx/airmx/tree/02298eb69f34876143e4955b6660d5cd9d2631a5/src)及[新风机字段记录](https://github.com/cloverstd/airmx/blob/ce9bc04001951ba0359382879443f72d86bc35f4/docs/07-fields.md)。
+- [多设备注册和路由](OpenAIRMX/Fleet.h) · [设备状态与控制](OpenAIRMX/Appliance.h) · [本地协议](OpenAIRMX/Protocol.h) · [OTA](OpenAIRMX/Ota.h) · [ESP32-S3 OTA 说明](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/system/ota.html)
+
+### 从源码构建和测试
 
 ```sh
+arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+OPENAIRMX_PROFILE=a3s sh build.sh
 sh tests/run.sh
+git clone --depth 1 --branch v1.7.19 https://github.com/DaveGamble/cJSON.git /tmp/openairmx-cjson
+CJSON_DIR=/tmp/openairmx-cjson sh tests/fleet.sh
 npm install --no-save playwright
 npx playwright install chromium
 node tests/page_test.cjs
+node tests/multi_page.cjs
+python3 -m pip install pyserial==3.5
+python3 tests/installer_test.py
 ```
 
-协议测试使用合成数据。浏览器测试模拟控制器的 HTTP 接口，覆盖设备状态、定时编辑、倒计时和 Wi-Fi 配置。
+`a3s` 沿用旧版家庭配置名，包含两种设备。省略环境变量会构建独立实验版，不会读取家庭配置。硬件参数见 [build.sh](build.sh)。网页升级使用编译生成的 `OpenAIRMX.ino.bin`。测试包括协议字节、模拟并发设备、网页交互和模拟空板安装。测试程序不需要连接家电。
 
-## 协议参考和许可证
+### 许可证
 
-感谢 [dext0r/airmx 社区项目](https://github.com/dext0r/airmx/tree/03ea159d004fbc7394931514aa56ef1f290a4c90) 提供 AirWater 协议参考。本仓库发布独立 ESP32 实现的源码。上游参考提交未找到仓库级许可证，发布包未收录其网关、Home Assistant 集成、Flask 服务或图片。本项目暂未选定开源许可证。构建需要的 Arduino-ESP32 和其他依赖遵循各自的许可。
+本项目暂未指定开源许可证。A3S 参考提交未找到仓库级许可证，未收录其网关、集成或服务源码。AirPro 参考项目使用 MIT 许可，本仓库根据其接口独立实现。固件依赖 [Arduino-ESP32 3.3.12](https://github.com/espressif/arduino-esp32/tree/3.3.12) 及 Espressif 的配套组件，相关许可见[上游说明](https://github.com/espressif/arduino-esp32/blob/3.3.12/LICENSE.md)及各组件的许可证。项目与原厂无隶属关系。

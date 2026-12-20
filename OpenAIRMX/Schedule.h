@@ -13,20 +13,21 @@ struct Rule {
   int value = -1; // manual fan percentage or automatic target humidity
 };
 
-inline bool validStart(const Rule &rule) {
+inline bool validStart(const Rule &rule, bool pro = false) {
   if (rule.mode == -1) return rule.value == -1;
   if (!rule.on) return false;
   if (rule.mode == 0) return rule.value >= 0 && rule.value <= 100;
+  if (pro) return (rule.mode >= 1 && rule.mode <= 3) && rule.value == -1;
   if (rule.mode == 1) return rule.value == -1 ||
     (rule.value >= 40 && rule.value <= 60 && rule.value % 5 == 0);
   return rule.mode == 2 && rule.value == -1;
 }
 
-inline bool validRules(const Rule *rules, size_t count) {
+inline bool validRules(const Rule *rules, size_t count, bool pro = false) {
   if (count > maxRules) return false;
   for (size_t i = 0; i < count; ++i) {
     const auto &rule = rules[i];
-    if (rule.minute >= 1440 || !rule.days || rule.days > 127 || !validStart(rule)) return false;
+    if (rule.minute >= 1440 || !rule.days || rule.days > 127 || !validStart(rule, pro)) return false;
     for (size_t j = 0; j < i; ++j) {
       const auto &other = rules[j];
       if (rule.enabled && other.enabled && rule.minute == other.minute && (rule.days & other.days) &&

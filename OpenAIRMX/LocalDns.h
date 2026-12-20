@@ -18,7 +18,7 @@ inline Bytes dnsReply(const Bytes &query) {
     if (host.size() > 253) return {};
   }
   if (query.size() - pos < 5) return {};
-  const bool known = host == "i.airmx.cn" || host == "awm.airmx.cn";
+  const bool known = host == "i.airmx.cn" || host == "awm.airmx.cn" || host == "mqtt.airmx.cn";
   const bool answer = known && query[pos + 1] == 0 && query[pos + 2] == 1 &&
                       query[pos + 3] == 0 && query[pos + 4] == 1;
   Bytes out(query.begin(), query.begin() + pos + 5);

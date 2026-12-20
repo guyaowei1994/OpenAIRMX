@@ -146,5 +146,16 @@ int main() {
   assert(reply.size() == query.size() && reply[3] == 3 && reply[7] == 0);
   query.resize(18);
   assert(dnsReply(query).empty());
+  assert(commandTopic(true,42) == "airmx/01/1/1/0/1/42");
+  assert(reportTopic(true,42,"airmx/01/0/1/1/1/42"));
+  assert(!reportTopic(true,42,"airmx/01/0/1/1/1/142"));
+  assert(!reportTopic(false,42,"airmx/01/0/1/1/1/42"));
+  int values[] = {1,3,100,0,1};
+  assert(airProBody(100,1700000000,proControl(values)) ==
+    R"("cmdId":100,"name":"control","time":1700000000,"from":4,"data":{"power":1,"heatStatus":0,"mode":3,"cadr":100,"denoise":1})");
+  assert(airProBody(40,1700000000,"{}") ==
+    R"("cmdId":40,"name":"instantPush","time":1700000000,"from":4,"data":{})");
+  Bytes mq{0,1,1,0,0,1,0,0,0,0,0,0,4,'m','q','t','t',5,'a','i','r','m','x',2,'c','n',0,0,1,0,1};
+  assert(dnsReply(mq).size()==mq.size()+16);
   std::cout << body << '\n';
 }

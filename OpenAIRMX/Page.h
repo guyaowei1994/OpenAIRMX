@@ -3,22 +3,29 @@ static constexpr char page[] = R"HTML(<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OpenAIRMX</title></head><body>
 <div id="airmx-weekly">
-  <main class="oa-phone" aria-label="AIRMX 加湿器控制">
+  <main class="oa-phone" aria-label="OpenAIRMX 本地控制">
     <header class="oa-header">
-      <div><span class="oa-wordmark">OpenAIRMX</span><h2>AirWater A3S</h2></div>
+      <div><span class="oa-wordmark">OpenAIRMX</span><h2 id="oa-model">AirWater A3S</h2></div>
       <span class="oa-demo" id="oa-connection" role="status">正在连接</span>
     </header>
+    <nav id="oa-devices" hidden aria-label="选择设备"></nav>
 
-    <section class="oa-hero" aria-label="当前湿度">
-      <div><p>当前湿度</p><strong id="oa-current"><span id="oa-current-value">—</span><small id="oa-current-unit" hidden>%</small></strong><small id="oa-source"></small></div>
+    <section class="oa-hero" aria-label="主要读数">
+      <div><p id="oa-reading">当前湿度</p><strong id="oa-current"><span id="oa-current-value">—</span><small id="oa-current-unit" hidden>%</small></strong><small id="oa-source"></small></div>
       <button type="button" id="oa-power"><span class="oa-icon oa-icon-power" aria-hidden="true"></span><span>电源</span></button>
     </section>
 
     <section class="oa-card oa-climate" aria-label="设备读数">
       <div class="oa-temp"><p><span class="oa-icon oa-icon-temp" aria-hidden="true"></span><span id="oa-temp-label">室温</span></p><b id="oa-temperature">—</b></div>
-      <div class="oa-water"><p><span class="oa-icon oa-icon-water" aria-hidden="true"></span>水位</p><b id="oa-water">—</b></div>
+      <div class="oa-water"><p><span class="oa-icon oa-icon-water" aria-hidden="true"></span><span id="oa-secondary">水位</span></p><b id="oa-water">—</b></div>
     </section>
 
+    <section id="oa-pro-info" class="oa-card" hidden>
+      <div class="oa-line"><h3>滤网读数</h3><span class="oa-muted">AirPro · 实验支持</span></div>
+      <div class="oa-filters"><div>初效<b id="oa-g4"></b></div><div>活性炭<b id="oa-carbon"></b></div><div>HEPA<b id="oa-hepa"></b></div></div>
+      <p class="oa-muted" id="oa-monitor" hidden></p>
+      <div class="oa-line"><span id="oa-heat"></span><button id="oa-denoise" type="button">降噪</button></div>
+    </section>
     <p id="oa-device-message" role="status" hidden></p>
     <section class="oa-card oa-mode" aria-labelledby="oa-mode-title">
       <h3 id="oa-mode-title">运行模式</h3>
@@ -26,6 +33,7 @@ static constexpr char page[] = R"HTML(<!doctype html>
         <button type="button" data-mode="auto" aria-pressed="true">智能</button>
         <button type="button" data-mode="sleep" aria-pressed="false">静音</button>
         <button type="button" data-mode="manual" aria-pressed="false">手动</button>
+        <button type="button" data-mode="turbo" hidden aria-pressed="false">强力</button>
       </div>
       <div data-mode-panel="auto" hidden>
         <p class="oa-range-label">目标湿度 <output id="oa-target-current"></output></p>
@@ -108,6 +116,12 @@ static constexpr char page[] = R"HTML(<!doctype html>
     </section>
     <details class="oa-card oa-settings">
       <summary>设备设置</summary>
+      <form class="oa-line oa-edit-line" id="oa-rename" hidden>
+        <label for="oa-label">设备名</label><input id="oa-label" maxlength="12" required placeholder="如卧室">
+        <button type="submit">改名</button>
+      </form>
+      <p class="oa-muted" id="oa-label-note" role="status" hidden></p>
+      <p class="oa-note">新设备接入控制器热点并完成注册后会自动出现。最多 6 台，加湿器和新风机共用。</p>
       <div class="oa-line oa-edit-line"><label for="oa-water-type">水箱用水</label>
         <span class="oa-select">
           <select id="oa-water-type"><option value="">请选择</option><option value="1">过滤水</option><option value="2">自来水</option></select>
@@ -127,6 +141,16 @@ static constexpr char page[] = R"HTML(<!doctype html>
         <div class="oa-line oa-edit-line"><label for="oa-wifi-key">Wi-Fi 密码</label><input id="oa-wifi-key" type="password" maxlength="63" autocomplete="off"></div>
         <div class="oa-line oa-edit-line"><button id="oa-home-clear" type="button">断开家庭 Wi-Fi</button><button type="submit">连接</button></div>
       </form>
+    </details>
+    <details class="oa-card oa-settings" id="oa-update">
+      <summary>固件升级 <span id="oa-version"></span></summary>
+      <p class="oa-note">仅在可信的家庭网络中使用。请选择 OpenAIRMX 的 OTA 应用文件。升级时会短暂断开，请保持供电。</p>
+      <form id="oa-ota-form">
+        <input id="oa-file" type="file" required accept=".bin" aria-label="OTA 固件">
+        <div class="oa-line oa-edit-line"><label for="oa-key">升级码</label><input id="oa-key" type="password" required maxlength="32" minlength="32" autocomplete="off">
+        <button type="submit">升级</button></div>
+      </form>
+      <p id="oa-upgrade-status" role="status" class="oa-note">升级码保存在安装时生成的本地文件里，可通过 USB 找回。</p>
     </details>
   </main>
   <template id="oa-rule-template">
@@ -315,6 +339,26 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
 #airmx-weekly .oa-list {gap:0}
 #airmx-weekly .oa-rule {border-bottom:1px solid rgba(255,255,255,.13);padding:7px 2px 7px 0}
 #airmx-weekly .oa-rule time {font-size:40px;letter-spacing:-.035em;font-weight:500;margin-bottom:3px}
+#airmx-weekly #oa-devices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:17px}
+#airmx-weekly #oa-devices a {color:#c9cad7;border-radius:16px;padding:10px 12px;text-decoration:none;background:var(--oa-glass);border:1px solid transparent}
+#airmx-weekly #oa-devices a[aria-current] {background:#828aff2e;color:#fff;border-color:#909eff66}
+#airmx-weekly #oa-devices b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#airmx-weekly #oa-devices small {display:flex;align-items:center;gap:6px;color:#acacc2;font-size:12px}
+#airmx-weekly #oa-devices small::before {content:"";width:6px;height:6px;border-radius:50%;background:#7f7f87}
+#airmx-weekly #oa-devices [data-live=true]::before {background:#c7f675}
+#airmx-weekly #oa-pro-info {margin-top:12px;font-size:14px}
+#airmx-weekly .oa-filters {display:grid;grid-template-columns:repeat(3,1fr);color:#bcbcdc;gap:6px;margin:12px 0}
+#airmx-weekly .oa-filters b {display:block;font-size:21px;color:#fff}
+#airmx-weekly .oa-note {color:#bebecd;font-size:13px;margin:10px 0}
+#airmx-weekly #oa-file {max-width:100%;padding:10px 0}
+#airmx-weekly #oa-version {color:#aaaab8;font-size:13px;margin-left:5px}
+#airmx-weekly .is-pro .oa-segments {grid-template-columns:repeat(4,minmax(0,1fr))}
+#airmx-weekly .is-pro .oa-segments button {padding:4px}
+#airmx-weekly .is-pro .oa-icon-water {display:none}
+#airmx-weekly .is-pro .oa-hero {background:linear-gradient(112deg,#3497ad,#366dc6 55%,#3448ab)}
+#airmx-weekly .oa-header div {min-width:0}
+#airmx-weekly #oa-model {overflow-wrap:anywhere}
+@media(max-width:370px){#airmx-weekly .oa-hero strong {font-size:41px} #airmx-weekly .oa-edit-line input {width:40%} #airmx-weekly .oa-climate b {font-size:21px}}
 </style>
 <script>
 (() => {
@@ -331,8 +375,10 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
   const startValue = find('#oa-start-value');
   const fans = [...root.querySelectorAll('[data-fan]')];
   const fanLevels = fans.map(button => Number(button.dataset.fan));
-  const modes = {manual:0,auto:1,sleep:2};
-  const modeNames = ['manual','auto','sleep'];
+  const selectedUnit = new URLSearchParams(location.search).get('unit') ?? '1';
+  const modes = {manual:0,auto:1,sleep:2,turbo:3};
+  let pro = false, upgrading = false, inventoryKey = '';
+  const modeNames = ['manual','auto','sleep','turbo'];
   const startModes = {previous:'沿用当前',auto:'智能',sleep:'静音',manual:'手动'};
   const repeatChoices = {'0123456':'每天','01234':'周一至周五','56':'周末',custom:'自定义'};
   const actionChoices = {on:'开机',off:'关机'};
@@ -350,7 +396,7 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
   }
   function refreshSettings(){
     startMode.hidden = action.value === 'off';
-    startValue.hidden = startMode.hidden || !['auto','manual'].includes(startMode.value);
+    startValue.hidden = startMode.hidden || (pro && startMode.value==='auto') || !['auto','manual'].includes(startMode.value);
     find('#oa-start-value-label').textContent = startMode.value === 'auto' ? '目标湿度' : '风速档位';
     find('#oa-days').hidden = repeat.value !== 'custom';
     for (const button of [repeat,action,startMode,startValue]){
@@ -530,7 +576,8 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
       options.headers = {'X-OpenAIRMX':'1','Content-Type':'text/plain'};
       options.body = body;
     }
-    const response = await fetch('/api/'+path,options);
+    const suffix = ['time','home'].includes(path) ? '' : '?unit='+encodeURIComponent(selectedUnit);
+    const response = await fetch('/api/'+path+suffix,options);
     if (!response.ok){
       const message = await response.text();
       throw new Error(message && message.length<90 ? message : '操作未完成，请稍后重试');
@@ -672,7 +719,7 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
     const rule = {id:editing ?? nextId,time:readTime(),action:action.value,days:selected,enabled:previous?.enabled ?? true};
     if (rule.action === 'on') {
       rule.startMode = startMode.value;
-      if (rule.startMode === 'manual' || (rule.startMode === 'auto' && startValue.value !== 'keep')) {
+      if (rule.startMode === 'manual' || (!pro && rule.startMode === 'auto' && startValue.value !== 'keep')) {
         rule.startValue = Number(startValue.value);
       }
     }
@@ -723,8 +770,10 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
 
   function controlState(){
     const ready = Boolean(state?.canControl && !state.pending && !sending);
-    power.disabled = !ready;
-    modeButtons.forEach(button=>button.disabled=!ready);
+    const recovery = Boolean(state?.canRecover && !state.pending && !sending);
+    power.disabled = !(ready || recovery);
+    modeButtons.forEach(button=>button.disabled=!(ready || recovery));
+    find('#oa-denoise').disabled = !ready || !pro;
     lock.disabled = !ready;
     anion.disabled = !ready;
     targets.forEach(button => {button.disabled = !ready || !state.canSetTarget;});
@@ -733,7 +782,7 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
   }
 
   async function operate(path,body){
-    if (sending) return false;
+    if (sending || upgrading) return false;
     sending = true;
     lastError = '';
     controlState();
@@ -744,6 +793,55 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
   function showLevel(buttons,kind,value){
     for (const button of buttons) button.setAttribute('aria-pressed',String(Number(button.dataset[kind]) === value));
     find('#oa-'+kind+'-current').textContent = value == null ? '' : '当前 '+value+'%';
+  }
+
+  function renderFleet(){
+    const devices = state.devices ?? [];
+    const current = devices.find(d => String(d.unit) === selectedUnit);
+    const model = state.model ?? 'AirWater A3S';
+    pro = model === 'AirPro';
+    const title = current?.name || model;
+    find('#oa-model').textContent = title;
+    document.title = title+' · OpenAIRMX';
+    find('#oa-version').textContent = state.version ? 'v'+state.version : '';
+    find('#oa-rename').hidden = !current;
+    find('#oa-label').placeholder = current?.name || '如卧室';
+    const key = JSON.stringify(devices);
+    if (key!==inventoryKey) {
+      inventoryKey = key;
+      const list = find('#oa-devices');
+      list.hidden = devices.length<2;
+      list.replaceChildren(...devices.map(d => {
+        const link = document.createElement('a');
+        link.href = '?unit='+encodeURIComponent(d.unit);
+        if (d===current) link.setAttribute('aria-current','page');
+        const title = document.createElement('b'), info = document.createElement('small');
+        title.textContent = d.name || (d.model==='AirPro'?'新风机 ':'加湿器 ')+d.unit;
+        info.dataset.live = String(d.online);
+        info.textContent = (d.model==='AirPro'?'AirPro':'A3S')+' · '+(d.online?'在线':'离线');
+        link.append(title,info);
+        return link;
+      }));
+    }
+    find('.oa-phone').classList.toggle('is-pro',pro);
+    find('#oa-reading').textContent = pro ? '当前风量' : '当前湿度';
+    find('#oa-secondary').textContent = pro ? '转速' : '水位';
+    find('[data-mode=turbo]').hidden = !pro;
+    if (pro) startModes.turbo = '强力'; else delete startModes.turbo;
+    find('#oa-pro-info').hidden = !pro;
+    waterPicker.closest('.oa-edit-line').hidden = pro;
+    lock.closest('.oa-edit-line').hidden = pro;
+    if (!pro) return;
+    const metric = (v,unit) => v == null ? '—' : v+unit;
+    find('#oa-temp-label').textContent = '进风温度';
+    find('#oa-current-value').textContent = metric(state.fan,'');
+    find('#oa-current-unit').hidden = state.fan==null;
+    find('#oa-source').textContent = 'AirPro 新风机';
+    find('#oa-water').textContent = metric(state.rpm,' rpm');
+    for (const field of ['carbon','hepa','g4']) find('#oa-'+field).textContent = metric(state[field],'%');
+    find('#oa-heat').textContent = '电辅热 · '+(state.heat==null?'—':state.heat?'开':'关');
+    find('#oa-denoise').textContent = '降噪 · '+(state.denoise==null?'—':state.denoise?'开':'关');
+    tell(find('#oa-monitor'), [state.pm25!=null?'PM2.5 '+state.pm25:'',state.co2!=null?'CO₂ '+state.co2+' ppm':'',state.tvoc!=null?'TVOC '+state.tvoc+' ppb':''].filter(Boolean).join(' · '));
   }
 
   function display(){
@@ -763,19 +861,23 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
       water <= 100 ? water+'%' : '高水位';
     find('#oa-connection').textContent = state.online ? '设备在线' : state.paired ? '等待状态' : '未配对';
     power.lastElementChild.textContent = !state.online ? '电源' : state.power ? '关机' : '开机';
-    const mode = ({0:'manual',1:'auto',2:'sleep'})[state.mode];
+    renderFleet();
+    const mode = modeNames[state.mode];
     modeButtons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.mode===mode)));
-    root.querySelectorAll('[data-mode-panel]').forEach(panel => { panel.hidden = panel.dataset.modePanel !== mode; });
+    root.querySelectorAll('[data-mode-panel]').forEach(panel => { panel.hidden = panel.dataset.modePanel !== mode || (pro && mode==='auto'); });
     showLevel(targets,'target',state.target);
     showLevel(fans,'fan',state.fan);
     lock.textContent = state.lock ? '童锁已开' : '童锁';
     anion.textContent = state.anion ? '负离子已开' : '负离子';
     if (!waterPicker.matches(':focus') && state.waterType && !waterPicker.value) waterPicker.value = String(state.waterType);
-    if (!settingsPrompted && state.refreshSupported && !state.waterType){settings.open = true;settingsPrompted = true;}
-    tell(message,lastError || (!state.waterType && state.refreshSupported ? '选好水箱用水并保存，设备才会持续上报。' :
-      state.mode === 5 ? '设备报告故障，请查看机身。' : state.pending ? '等待设备确认…' :
+    if (!settingsPrompted && state.paired && state.refreshSupported && !state.waterType){settings.open = true;settingsPrompted = true;}
+    tell(message,lastError || (!state.paired ? '等待设备接入控制器热点。' : !state.waterType && state.refreshSupported ? '选好水箱用水并保存，设备才会持续上报。' :
+      state.pending ? '等待设备确认…' :
+      state.mode === 4 ? '设备正在清洁，完成后再操作。' :
+      state.mode === 5 && !state.canRecover ? '请检查水位和机身提示，等待设备恢复。' :
+      state.mode === 5 ? '设备提示异常，请先检查水量和机身。确认正常后可尝试重新开机或切换模式。' :
       state.result === 'timeout' ? '未收到设备确认，请查看机身。' : state.needsCleaning ? '设备提醒清洁。' :
-      mode === 'auto' && !state.canSetTarget && state.online ? '等待设备上报完整设置后可调整目标湿度。' : ''));
+      !pro && mode === 'auto' && !state.canSetTarget && state.online ? '等待设备上报完整设置后可调整目标湿度。' : ''));
     const weekly = find('#oa-weekly-state');
     weekly.textContent = !state.clock ? '等待校时，暂不执行每周定时' :
       state.weeklyResult === 'waiting' ? '定时到点，等待设备就绪' :
@@ -796,16 +898,17 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
   }
 
   async function refresh(){
-    if (polling) return;
+    if (polling || upgrading) return;
     polling = true;
     try {
       state = await api('state');
+      if (state.unit!=null && String(state.unit)!==selectedUnit) throw new Error('设备编号不匹配');
       if (!state.clock && Date.now()>=1700000000000){
         await api('time',String(Math.floor(Date.now()/1000)));
         state = await api('state');
       }
       display();
-      try {await loadRules();} catch(e) {tell(feedback,'暂时无法读取定时规则');}
+      try {if(state.paired) await loadRules();} catch(e) {tell(feedback,'暂时无法读取定时规则');}
     } catch(e) {
       state = null; countdownEnd = 0;
       find('#oa-connection').textContent = '控制器不可达';
@@ -857,6 +960,38 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
     if (await submitHome(JSON.stringify({ssid:ssid.value,password:key.value}))) key.value = '';
   });
   find('#oa-home-clear').addEventListener('click',()=>submitHome('clear'));
+
+  find('#oa-denoise').addEventListener('click',()=>adjust('denoise',state?.denoise?0:1));
+  find('#oa-rename').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const label = find('#oa-label');
+    const name = label.value.trim();
+    if (!name) return;
+    if (await operate('name',name)) {label.value='';tell(find('#oa-label-note'),'名称已保存');}
+  });
+  find('#oa-ota-form').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const file = find('#oa-file').files[0], code = find('#oa-key');
+    const status = find('#oa-upgrade-status'), button = find('#oa-ota-form button');
+    if (!file || upgrading) return;
+    if (file.size < 65536 || file.size > 3145728 || !file.name.endsWith('.bin')) {
+      status.textContent='请选择正确的 OTA 应用文件。';return;
+    }
+    if (!confirm('确认升级控制器？期间会短暂断开，不能断电。')) return;
+    upgrading = button.disabled = true;
+    status.textContent='正在上传和校验，请保持供电…';
+    try {
+      const response = await fetch('/api/ota',{method:'POST',headers:{
+        'X-OpenAIRMX':'1','X-OTA-Key':code.value.trim(),'Content-Type':'application/octet-stream'
+      },body:file});
+      if (response.status!==202) throw new Error((await response.text()).slice(0,90) || '升级未完成');
+      status.textContent='校验通过，控制器正在重启。稍后自动刷新。';
+      setTimeout(()=>location.reload(),12000);
+    } catch(err) {
+      status.textContent=err.message || '连接中断，请刷新页面核对固件版本。';
+      upgrading = button.disabled = false;
+    } finally {code.value='';}
+  });
 
   controlState();
   refresh();
