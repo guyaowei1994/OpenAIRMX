@@ -15,6 +15,7 @@ struct Appliance {
   bool snowSeen = false;
   unsigned waterType = 0;
   air::PowerState power;
+  bool receivedStatus = false;
   int control[6] = {};
   int humidity = -1, temperature = INT32_MIN, water = -1, targetHumidity = -1;
   bool externalHumidity = false, externalTemperature = false, needsCleaning = false;
@@ -71,16 +72,7 @@ struct Appliance {
     if (plans.length()) decodeRules(plans, rules, ruleCount);
   }
 
-  void renameUnit() {
-    if (!allowWebRequest(true)) return;
-    String label = http.arg("plain");
-    label.trim();
-    if (!registered || !label.length() || label.length()>48) { http.send(400,"text/plain","请输入 1 至 12 个字"); return; }
-    for (char c : label) if (uint8_t(c)<32) { http.send(400); return; }
-    if (prefs.putString(pref("label").c_str(),label)!=label.length()) { http.send(500); return; }
-    name = label;
-    http.send(200,"application/json","{}");
-  }
+  void renameUnit();
 
   void clearLink() {
     if (link) {
@@ -153,6 +145,7 @@ struct Appliance {
     filters[0] = number(data,"g4Percent",0,100);
     filters[1] = number(data,"carbonPercent",0,100);
     filters[2] = number(data,"hepaPercent",0,100);
+    receivedStatus = true;
     power.receive(millis(),control[0],control[1],control[2]);
     confirmAdjustment((adjusting == Adjustment::Mode && control[0] && control[1] == adjustmentValue) ||
         (adjusting == Adjustment::Fan && control[0] && !control[1] && control[2] == adjustmentValue) ||
@@ -192,6 +185,7 @@ struct Appliance {
         cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(data, "isNeedClean"));
       if (valid) {
         if (!power.observed) Serial.println("A3S status received");
+        receivedStatus = true;
         power.receive(millis(), control[0] != 0, control[1], control[2]);
         confirmAdjustment((adjusting == Adjustment::Mode && control[1] == adjustmentValue) ||
           (adjusting == Adjustment::Fan && control[1] == 0 && control[2] == adjustmentValue) ||
@@ -229,6 +223,7 @@ struct Appliance {
       ",\"homeIP\":\"" + (homeAddress() != IPAddress() ? homeAddress().toString() : String()) + "\"" +
       ",\"paired\":" + (registered ? "true" : "false") +
       ",\"mqtt\":" + (commandLink() ? "true" : "false") +
+      ",\"reportAge\":" + (receivedStatus ? String((millis()-power.lastReport)/1000) : String("null")) +
       ",\"refreshSupported\":" + (realProfile && !pro ? "true" : "false") +
       ",\"waterType\":" + String(waterType) +
       ",\"clock\":" + (clockReady() ? "true" : "false") +

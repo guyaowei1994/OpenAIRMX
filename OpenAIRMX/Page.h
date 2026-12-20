@@ -3,12 +3,19 @@ static constexpr char page[] = R"HTML(<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OpenAIRMX</title></head><body>
 <div id="airmx-weekly">
-  <main class="oa-phone" aria-label="OpenAIRMX 本地控制">
+  <main id="oa-dashboard" class="oa-phone" aria-label="OpenAIRMX 本地控制">
     <header class="oa-header">
       <div><span class="oa-wordmark">OpenAIRMX</span><h2 id="oa-model">AirWater A3S</h2></div>
       <span class="oa-demo" id="oa-connection" role="status">正在连接</span>
     </header>
-    <nav id="oa-devices" hidden aria-label="选择设备"></nav>
+    <div id="oa-strip" hidden>
+      <nav id="oa-devices" aria-label="选择设备"></nav>
+      <a href="#devices" id="oa-manage" aria-label="管理设备">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 6h18M3 12h18M3 18h18"/>
+        </svg>
+      </a>
+    </div>
 
     <section class="oa-hero" aria-label="主要读数">
       <div><p id="oa-reading">当前湿度</p><strong id="oa-current"><span id="oa-current-value">—</span><small id="oa-current-unit" hidden>%</small></strong><small id="oa-source"></small></div>
@@ -116,12 +123,7 @@ static constexpr char page[] = R"HTML(<!doctype html>
     </section>
     <details class="oa-card oa-settings">
       <summary>设备设置</summary>
-      <form class="oa-line oa-edit-line" id="oa-rename" hidden>
-        <label for="oa-label">设备名</label><input id="oa-label" maxlength="12" required placeholder="如卧室">
-        <button type="submit">改名</button>
-      </form>
-      <p class="oa-muted" id="oa-label-note" role="status" hidden></p>
-      <p class="oa-note">新设备接入控制器热点并完成注册后会自动出现。最多 6 台，加湿器和新风机共用。</p>
+      <a href="#devices" id="oa-single-manage" hidden>修改设备名称<span aria-hidden="true">›</span></a>
       <div class="oa-line oa-edit-line"><label for="oa-water-type">水箱用水</label>
         <span class="oa-select">
           <select id="oa-water-type"><option value="">请选择</option><option value="1">过滤水</option><option value="2">自来水</option></select>
@@ -153,6 +155,30 @@ static constexpr char page[] = R"HTML(<!doctype html>
       <p id="oa-upgrade-status" role="status" class="oa-note">升级码保存在安装时生成的本地文件里，可通过 USB 找回。</p>
     </details>
   </main>
+  <section id="oa-manager" class="oa-phone" aria-labelledby="oa-manager-title" hidden>
+    <form id="oa-layout" autocomplete="off">
+      <header class="oa-manage-head">
+        <button type="button" id="oa-return" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+        </button>
+        <h3 id="oa-manager-title">管理设备</h3>
+        <button id="oa-layout-save" type="submit">保存</button>
+      </header>
+      <p id="oa-layout-hint"></p>
+      <div id="oa-arrange"></div>
+      <p id="oa-layout-error" role="alert" hidden></p>
+      <p id="oa-layout-help">清空名称并保存，可恢复默认名称。</p>
+    </form>
+  </section>
+  <template id="oa-device-row">
+    <div class="oa-device-row">
+      <label><input type="text" maxlength="12" spellcheck="false" enterkeyhint="done"><small></small></label>
+      <div class="oa-move">
+        <button type="button" data-up><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button>
+        <button type="button" data-down><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+      </div>
+    </div>
+  </template>
   <template id="oa-rule-template">
     <article class="oa-rule">
       <button type="button" data-edit class="oa-edit">
@@ -339,13 +365,39 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
 #airmx-weekly .oa-list {gap:0}
 #airmx-weekly .oa-rule {border-bottom:1px solid rgba(255,255,255,.13);padding:7px 2px 7px 0}
 #airmx-weekly .oa-rule time {font-size:40px;letter-spacing:-.035em;font-weight:500;margin-bottom:3px}
-#airmx-weekly #oa-devices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:17px}
-#airmx-weekly #oa-devices a {color:#c9cad7;border-radius:16px;padding:10px 12px;text-decoration:none;background:var(--oa-glass);border:1px solid transparent}
-#airmx-weekly #oa-devices a[aria-current] {background:#828aff2e;color:#fff;border-color:#909eff66}
-#airmx-weekly #oa-devices b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#airmx-weekly #oa-devices small {display:flex;align-items:center;gap:6px;color:#acacc2;font-size:12px}
-#airmx-weekly #oa-devices small::before {content:"";width:6px;height:6px;border-radius:50%;background:#7f7f87}
-#airmx-weekly #oa-devices [data-live=true]::before {background:#c7f675}
+#airmx-weekly #oa-strip {display:flex;align-items:center;gap:4px;margin:8px -8px 0 0}
+#airmx-weekly #oa-strip:not([hidden]) + .oa-hero {margin-top:6px}
+#airmx-weekly #oa-devices {display:flex;align-items:center;flex:1;min-width:0;gap:clamp(11px,calc(8vw - 15px),20px);overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+#airmx-weekly #oa-devices::-webkit-scrollbar {display:none}
+#airmx-weekly #oa-devices a,#airmx-weekly #oa-manage,#airmx-weekly #oa-single-manage {display:flex;align-items:center;flex:none;min-height:44px;text-decoration:none;white-space:nowrap;color:#fff}
+#airmx-weekly #oa-devices a {font-size:clamp(13px,3.85vw,16px);font-weight:500;color:rgba(255,255,255,.5)}
+#airmx-weekly #oa-devices [aria-current=page] {color:#fff}
+#airmx-weekly #oa-devices a:focus-visible {outline:2px solid #b4abff;outline-offset:-2px}
+#airmx-weekly #oa-manage {width:44px;justify-content:center}
+#airmx-weekly #oa-manage svg {width:22px;height:22px}
+#airmx-weekly #oa-single-manage {justify-content:space-between}
+#airmx-weekly #oa-single-manage span {color:#aaaab5;font-size:23px}
+#airmx-weekly .oa-manage-head {display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+#airmx-weekly #oa-manager button {background:none;padding:0;min-width:44px;display:grid;place-items:center}
+#airmx-weekly #oa-return {justify-self:start;margin-left:-11px}
+#airmx-weekly #oa-return svg {width:23px;height:23px}
+#airmx-weekly #oa-layout-save {justify-self:end;margin-right:-5px;font-size:16px;font-weight:600;color:#aab7ff}
+#airmx-weekly #oa-layout-hint,#airmx-weekly #oa-layout-help {margin:22px 0 10px 4px;color:#b9b9c5;font-size:14px}
+#airmx-weekly #oa-layout-help {font-size:13px;margin-top:12px;color:#9797a4}
+#airmx-weekly #oa-arrange {border-radius:22px;padding:0 var(--oa-inset);background:var(--oa-glass)}
+#airmx-weekly .oa-device-row {display:flex;align-items:center;padding:14px 0;gap:8px}
+#airmx-weekly .oa-device-row + .oa-device-row {border-top:1px solid #ffffff16}
+#airmx-weekly .oa-device-row label {flex:1;min-width:0}
+#airmx-weekly .oa-device-row input {appearance:none;background:none;border:0;outline:0;display:block;width:100%;padding:0;font-size:17px;font-weight:500;color:#fff;caret-color:#aab7ff}
+#airmx-weekly .oa-device-row input::placeholder {color:#fff;opacity:1}
+#airmx-weekly .oa-device-row input:focus::placeholder {opacity:.4}
+#airmx-weekly .oa-device-row small {display:block;font-size:12px;margin-top:3px;color:#a1a1ae}
+#airmx-weekly .oa-device-row:focus-within small {color:#acb9ff}
+#airmx-weekly .oa-move {display:flex;margin-right:-10px;color:#dedee8}
+#airmx-weekly .oa-move button:disabled {opacity:.18}
+#airmx-weekly .oa-move button:active:not(:disabled) {color:#aab7ff}
+#airmx-weekly .oa-move svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#airmx-weekly #oa-layout-error {color:#ff9587;margin:12px 4px 0}
 #airmx-weekly #oa-pro-info {margin-top:12px;font-size:14px}
 #airmx-weekly .oa-filters {display:grid;grid-template-columns:repeat(3,1fr);color:#bcbcdc;gap:6px;margin:12px 0}
 #airmx-weekly .oa-filters b {display:block;font-size:21px;color:#fff}
@@ -576,7 +628,7 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
       options.headers = {'X-OpenAIRMX':'1','Content-Type':'text/plain'};
       options.body = body;
     }
-    const suffix = ['time','home'].includes(path) ? '' : '?unit='+encodeURIComponent(selectedUnit);
+    const suffix = ['time','home','layout'].includes(path) ? '' : '?unit='+encodeURIComponent(selectedUnit);
     const response = await fetch('/api/'+path+suffix,options);
     if (!response.ok){
       const message = await response.text();
@@ -795,34 +847,129 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
     find('#oa-'+kind+'-current').textContent = value == null ? '' : '当前 '+value+'%';
   }
 
+  const manager = find('#oa-manager'), dashboard = find('#oa-dashboard');
+  const rows = find('#oa-arrange'), layoutForm = find('#oa-layout');
+  const layoutSave = find('#oa-layout-save'), layoutError = find('#oa-layout-error');
+  const openLayout = location.hash === '#devices';
+  let layoutBusy = false;
+  function defaultName(d,devices){
+    const number = devices.filter(peer=>peer.model===d.model && peer.unit<=d.unit).length;
+    return (d.model==='AirPro' ? '新风机 ' : '加湿器 ')+number;
+  }
+  function revealTab(){
+    const list = find('#oa-devices'), active = list.querySelector('[aria-current]');
+    if (!active || !list.clientWidth) return;
+    const item = active.getBoundingClientRect(), bar = list.getBoundingClientRect();
+    if (item.left<bar.left) list.scrollLeft += item.left-bar.left;
+    else if (item.right>bar.right) list.scrollLeft += item.right-bar.right;
+  }
+  window.addEventListener('resize',revealTab);
+  function updateMoves(){
+    for (const row of rows.children) {
+      row.querySelector('[data-up]').disabled = !row.previousElementSibling;
+      row.querySelector('[data-down]').disabled = !row.nextElementSibling;
+    }
+  }
+  rows.addEventListener('click',e=>{
+    const button = e.target.closest('button');
+    if (!button || layoutBusy) return;
+    const row = button.closest('.oa-device-row');
+    if (button.hasAttribute('data-up')) row.previousElementSibling?.before(row);
+    else row.nextElementSibling?.after(row);
+    updateMoves();
+    if (!button.disabled) button.focus({preventScroll:true});
+    row.scrollIntoView({block:'nearest'});
+  });
+  function showRoute(){
+    const managing = location.hash==='#devices';
+    if (managing) {
+      const devices = state?.devices;
+      if (!devices?.length || !manager.hidden) return;
+      const multi = devices.length>1;
+      find('#oa-manager-title').textContent = multi ? '管理设备' : '修改设备名称';
+      find('#oa-layout-hint').textContent = multi ? '点按名称修改，用右侧箭头调整顺序。' : '点按下方名称修改。';
+      tell(layoutError,'');
+      rows.replaceChildren(...devices.map(d=>{
+        const row = find('#oa-device-row').content.firstElementChild.cloneNode(true);
+        const input = row.querySelector('input'), name = defaultName(d,devices);
+        row.dataset.unit = d.unit;
+        input.setAttribute('aria-label',name+'的名称');
+        input.value = d.name || '';
+        input.placeholder = name;
+        row.querySelector('small').textContent = d.model+' · '+name.split(' ')[1];
+        row.querySelector('.oa-move').hidden = !multi;
+        row.querySelector('[data-up]').setAttribute('aria-label','上移'+name);
+        row.querySelector('[data-down]').setAttribute('aria-label','下移'+name);
+        return row;
+      }));
+      updateMoves();
+      dashboard.hidden = true;
+      manager.hidden = false;
+      document.title = find('#oa-manager-title').textContent+' · OpenAIRMX';
+      window.scrollTo(0,0);
+    } else if (!manager.hidden) {
+      manager.hidden = true;
+      dashboard.hidden = false;
+      revealTab();
+      refresh();
+    }
+  }
+  function exitManager(){
+    if (!openLayout && history.state?.fromDashboard) history.back();
+    else {
+      history.replaceState(null,'',location.pathname+location.search);
+      showRoute();
+    }
+  }
+  for (const link of root.querySelectorAll('a[href="#devices"]')) link.addEventListener('click',e=>{
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    if (upgrading || layoutBusy || !state?.devices?.length) return;
+    history.pushState({fromDashboard:true},'','#devices');
+    showRoute();
+  });
+  window.addEventListener('hashchange',showRoute);
+  find('#oa-return').addEventListener('click',exitManager);
+  layoutForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if (layoutBusy) return;
+    const items = [...rows.children].map(row=>({
+      unit:Number(row.dataset.unit), name:row.querySelector('input').value.trim()
+    }));
+    layoutBusy = layoutSave.disabled = true;
+    layoutForm.inert = true;
+    tell(layoutError,'');
+    try {
+      await api('layout',JSON.stringify(items));
+      if (!manager.hidden) exitManager();
+    } catch(err){tell(layoutError,err.message);}
+    finally {layoutForm.inert = layoutBusy = layoutSave.disabled = false;}
+  });
+
   function renderFleet(){
     const devices = state.devices ?? [];
     const current = devices.find(d => String(d.unit) === selectedUnit);
     const model = state.model ?? 'AirWater A3S';
     pro = model === 'AirPro';
-    const title = current?.name || model;
-    find('#oa-model').textContent = title;
-    document.title = title+' · OpenAIRMX';
+    find('#oa-model').textContent = devices.length>1 ? model : current?.name || model;
+    document.title = (current?.name || model)+' · OpenAIRMX';
     find('#oa-version').textContent = state.version ? 'v'+state.version : '';
-    find('#oa-rename').hidden = !current;
-    find('#oa-label').placeholder = current?.name || '如卧室';
-    const key = JSON.stringify(devices);
+    const key = JSON.stringify(devices.map(d=>[d.unit,d.model,d.name]));
     if (key!==inventoryKey) {
       inventoryKey = key;
       const list = find('#oa-devices');
-      list.hidden = devices.length<2;
-      list.replaceChildren(...devices.map(d => {
+      find('#oa-strip').hidden = devices.length<2;
+      find('#oa-single-manage').hidden = devices.length!==1;
+      list.replaceChildren(...(devices.length>1 ? devices : []).map(d => {
         const link = document.createElement('a');
         link.href = '?unit='+encodeURIComponent(d.unit);
         if (d===current) link.setAttribute('aria-current','page');
-        const title = document.createElement('b'), info = document.createElement('small');
-        title.textContent = d.name || (d.model==='AirPro'?'新风机 ':'加湿器 ')+d.unit;
-        info.dataset.live = String(d.online);
-        info.textContent = (d.model==='AirPro'?'AirPro':'A3S')+' · '+(d.online?'在线':'离线');
-        link.append(title,info);
+        link.textContent = d.name || defaultName(d,devices);
         return link;
       }));
+      revealTab();
     }
+    if (location.hash==='#devices' && manager.hidden) showRoute();
     find('.oa-phone').classList.toggle('is-pro',pro);
     find('#oa-reading').textContent = pro ? '当前风量' : '当前湿度';
     find('#oa-secondary').textContent = pro ? '转速' : '水位';
@@ -898,7 +1045,7 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
   }
 
   async function refresh(){
-    if (polling || upgrading) return;
+    if (polling || upgrading || !manager.hidden) return;
     polling = true;
     try {
       state = await api('state');
@@ -962,13 +1109,6 @@ body:has(#airmx-weekly #oa-dialog[open]) {overflow:hidden}
   find('#oa-home-clear').addEventListener('click',()=>submitHome('clear'));
 
   find('#oa-denoise').addEventListener('click',()=>adjust('denoise',state?.denoise?0:1));
-  find('#oa-rename').addEventListener('submit',async e=>{
-    e.preventDefault();
-    const label = find('#oa-label');
-    const name = label.value.trim();
-    if (!name) return;
-    if (await operate('name',name)) {label.value='';tell(find('#oa-label-note'),'名称已保存');}
-  });
   find('#oa-ota-form').addEventListener('submit',async e=>{
     e.preventDefault();
     const file = find('#oa-file').files[0], code = find('#oa-key');

@@ -31,6 +31,8 @@ struct String : std::string {
 };
 struct Socket {
   bool live=false;
+  int peer=1;
+  int remoteIP(){return peer;}
   bool connected(){return live;}
   operator bool(){return live;}
   void stop(){live=false;}
@@ -44,7 +46,7 @@ struct Link {
   Socket socket;
   air::Session session;
   air::Packet packet;
-  uint32_t lastPacket=0;
+  uint32_t lastPacket=0, channelAt=0;
   int owner=-1;
 };
 constexpr unsigned capacity=6;
@@ -52,7 +54,8 @@ Link links[capacity+1];
 struct {
   std::map<String,String> values;
   String getString(String key){return values.count(key)?values[key]:String();}
-  int putString(String key,String v){values[key]=v;return int(v.size());}
+  bool writable=true;
+  int putString(String key,String v){if(!writable)return 0;values[key]=v;return int(v.size());}
   bool isKey(String k){return values.count(k);}
   int getUChar(String k,int fallback){return isKey(k)?values[k].toInt():fallback;}
   int putUChar(String k,int v){values[k]=String(v);return 1;}
@@ -94,7 +97,12 @@ int main(){
   prefs.values["device"]="123456789abck0";
   prefs.values["waterType"]="2";
   prefs.values["weekly"]=R"([{"minute":100,"days":3,"on":false,"enabled":true}])";
+  prefs.values["label"]="卧室";
   for(unsigned i=0;i<capacity;i++) units[i].load(i);
+  loadLayout();
+  assert(units[0].name=="卧室");
+  http.args={{"plain",R"([{"unit":1,"name":"床边"}])"}};
+  saveLayout();assert(http.status==200);
   assert(units[0].deviceId==13330 && units[0].waterType==2 && units[0].ruleCount==1);
   auto pair=[](unsigned i,bool pro,std::string key){
     http.args={{"path",pro?"eagle/GET/genId":"aw/GET/genId"},
@@ -137,6 +145,28 @@ int main(){
     assert(json && !cJSON_HasObjectItem(json,"key"));
     cJSON_Delete(json);
   }
+  loadLayout();
+  assert(units[0].name=="床边" && displayOrder[5]==5);
+  const String draft=R"([{"unit":4,"name":"书房新风"},{"unit":2,"name":"客厅"},{"unit":1,"name":""},{"unit":3,"name":"楼上"},{"unit":5,"name":"卧室"},{"unit":6,"name":"走廊"}])";
+  http.args={{"plain",draft}};
+  prefs.writable=false;
+  saveLayout();assert(http.status==500 && units[0].name=="床边" && displayOrder[0]==0);
+  prefs.writable=true;
+  saveLayout();assert(http.status==200 && units[0].name.empty() && units[3].name=="书房新风");
+  for(auto &u:units) u.name="";
+  loadLayout();
+  assert(inventory().startsWith("[{\"unit\":4,\"model\":\"AirPro\",\"name\":\"书房新风\""));
+  assert(displayOrder[1]==1 && displayOrder[2]==0 && units[1].name=="客厅");
+  for(const char *bad: {"[]","{}",R"([{"unit":1,"name":"a"}])",R"([{"unit":1,"name":"a"},{"unit":1,"name":"b"}])",R"([{"unit":7,"name":"c"}])",R"([{"unit":0,"name":"d"}])"}) {
+    http.args={{"plain",bad}};saveLayout();assert(http.status==400);
+  }
+  String dup=draft;
+  dup[dup.find("6,")]='2';
+  http.args={{"plain",dup}};saveLayout();assert(http.status==400);
+  assert(prefs.values["layout"]==draft && units[3].name=="书房新风");
+  http.args={{"unit","6"},{"plain","窗边"}};
+  dispatch(&Appliance::renameUnit);assert(http.status==200);
+  loadLayout();assert(units[5].name=="窗边" && displayOrder[0]==3 && units[1].name=="客厅");
   pair(1,false,"different");assert(http.status==409);
   pair(7,true,"extra");assert(http.status==507);
   http.args={{"plain","1"}};
@@ -163,5 +193,74 @@ int main(){
   drop(links[3]);assert(!units[3].fresh() && units[4].fresh());
   assert(route(links[6],"#",false) && links[6].owner<0);
   assert(route(links[6],"airmx/01/0/1/1/1/13333",true) && links[6].owner==3);
-  std::cout<<"PASS 3 A3S + 3 AirPro, legacy NVS, ID collisions, recovery, routing, settings, reconnect\n";
+  // A second TCP connection arrives while the previous socket still looks live.
+  // The broker must not leave a client receiving PINGRESP but no commands.
+  drop(links[6]);
+  auto &prev=links[1], &next=links[6];
+  const auto tx=air::commandTopic(false,units[1].deviceId);
+  prev.session.id="a3s-one";
+  next.socket.live=true;
+  next.session.ready=true;
+  next.session.id=prev.session.id;
+  air::Bytes ack;
+  next.session.send=[&](const air::Bytes &b){ack=b;return true;};
+  air::Packet sub;
+  sub.header=0x82;
+  sub.body={0,7,0,uint8_t(tx.size())};
+  sub.body.insert(sub.body.end(),tx.begin(),tx.end());
+  sub.body.push_back(0);
+  auto subscribe=[&](){
+    return air::handle(next.session,sub,[&](const std::string &t,bool publish){
+      return route(next,t,publish);
+    },[](const std::string &,const std::string &){});
+  };
+  assert(subscribe());
+  if (ack.back()==0x80) {
+    drop(prev);
+    air::Packet ping;ping.header=0xc0;
+    assert(air::handle(next.session,ping,{},{}));
+    assert(ack[0]==0xd0);
+    std::cerr<<"REPRO: SUBACK rejected, PING still acknowledged, ready="<<next.session.ready
+             <<", commandLink="<<units[1].commandLink()<<", fresh="<<units[1].fresh()<<"\n";
+    return 2;
+  }
+  assert(ack==air::Bytes({0x90,3,0,7,0}));
+  assert(!prev.socket.live && !prev.session.ready && next.owner==1);
+  assert(units[1].commandLink() && !units[1].fresh() && units[2].fresh());
+  assert(subscribe() && next.owner==1);
+  assert(!route(next,air::fromDevice(units[2].deviceId),true));
+  units[1].report(air::fromDevice(units[1].deviceId),R"({"cmdId":1001,"data":{"power":1,"water":100,"cadr":20,"lock":0,"uv":1,"anion":0,"mode":1}})");
+  assert(units[1].fresh() && units[1].canControl());
+  assert(replacedSessions==1 && !missingChannel(next,80000));
+  Link other;
+  other.socket.live=true;
+  other.session.id="different";
+  other.session.ready=true;
+  assert(!route(other,tx,false));
+  other.session.id=next.session.id;
+  other.socket.peer=2;
+  assert(!route(other,tx,false));
+  assert(conflictingSessions==2 && units[1].link==&next && units[1].fresh());
+  // A live but unsubscribed connection expires even when it sends heartbeats.
+  other.channelAt=UINT32_MAX-5000;
+  other.lastPacket=14998;
+  assert(!missingChannel(other,14998));
+  assert(missingChannel(other,14999));
+  next.session.subscribed.clear();
+  assert(!missingChannel(next,99999));
+  assert(missingChannel(next,100000));
+  assert(subscribe() && !missingChannel(next,100001));
+  assert(units[1].fresh() && units[1].commandLink());
+  drop(next);
+  drop(links[0]);
+  // Leave one refused session in the spare slot and exercise brokerTick itself.
+  next.session.ready=true;
+  next.session.send=[](const air::Bytes &){return true;};
+  next.socket.live=true;
+  next.channelAt=millis()-20001u;
+  next.lastPacket=millis();
+  brokerTick();
+  assert(!next.session.ready && !next.socket.live && noChannelTimeouts==1);
+  assert(units[2].commandLink() && units[2].fresh());
+  std::cout<<"PASS overlap takeover, conflict isolation, no-channel timeout, wraparound,  3 A3S + 3 AirPro, legacy NVS, layout persistence and atomicity, ID collisions, recovery, routing, settings, reconnect\n";
 }

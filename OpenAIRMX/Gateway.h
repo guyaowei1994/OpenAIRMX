@@ -41,12 +41,12 @@ const char *lastHomeStatus = "";
 bool storageReady = false, running = false;
 constexpr unsigned capacity = 6;
 const char *requestHeaders[] = {"X-OpenAIRMX","X-OTA-Key","Content-Type"};
-constexpr char firmwareVersion[] = "0.5.1";
+constexpr char firmwareVersion[] = "0.5.3";
 struct Link {
   WiFiClient socket;
   air::Session session;
   air::Packet packet;
-  uint32_t lastPacket = 0;
+  uint32_t lastPacket = 0, channelAt = 0;
   int owner = -1;
 };
 Link links[capacity+1];

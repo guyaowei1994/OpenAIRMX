@@ -22,8 +22,17 @@ const html = fs.readFileSync(path.join(__dirname,'../OpenAIRMX/Page.h'),'utf8').
         assert.equal(req.postDataBuffer().length,70000);
         return route.fulfill({status:403,body:'升级码或请求来源不正确'});
       }
+      if(url.pathname==='/api/layout'){
+        assert.equal(req.method(),'POST');
+        assert.equal(url.search,'');
+        assert.equal(req.headers()['x-openairmx'],'1');
+        const layout=JSON.parse(req.postData());
+        assert.deepEqual(layout.map(d=>d.unit).sort(),[1,2,3,4,5,6]);
+        devices.splice(0,6,...layout.map(item=>({...devices.find(d=>d.unit===item.unit),...item})));
+        return route.fulfill({json:{}});
+      }
       assert(unit>=1&&unit<=6);
-      const d=devices[unit-1];
+      const d=devices.find(d=>d.unit===unit);
       if(url.pathname==='/api/state')return route.fulfill({json:{
         ...d,devices,version:'0.5.0',clock:true,paired:true,power:true,mode:1,canControl:d.online,
         canSetTarget:true,humidity:45,temperature:21,fan:40,rpm:720,heat:0,denoise:1,
@@ -34,7 +43,7 @@ const html = fs.readFileSync(path.join(__dirname,'../OpenAIRMX/Page.h'),'utf8').
         return route.fulfill({json:rules[unit-1]});
       }
       if(url.pathname==='/api/adjust')edits.push([unit,JSON.parse(req.postData())]);
-      if(url.pathname==='/api/name')d.name=req.postData();
+
       return route.fulfill({json:{}});
     });
     await page.goto('http://controller.test/');
@@ -65,9 +74,28 @@ const html = fs.readFileSync(path.join(__dirname,'../OpenAIRMX/Page.h'),'utf8').
     assert.deepEqual(rules[3],[{minute:420,days:127,on:true,enabled:true,mode:3}]);
     await page.getByText('设备设置',{exact:true}).click();
     assert.equal(await page.locator('#oa-lock').isVisible(),false);
-    await page.fill('#oa-label','客厅新风');
-    await page.getByText('改名',{exact:true}).click();
+    await page.locator('#oa-manage').click();
+    await page.locator('#oa-manager').waitFor();
+    assert.equal(await page.locator('#oa-dashboard').isVisible(),false);
+    await page.fill('[data-unit="4"] input','客厅新风');
+    await page.locator('[data-unit="4"] [data-up]').click();
+    await page.locator('[data-unit="4"] [data-up]').click();
+    await page.locator('[data-unit="4"] [data-up]').click();
+    assert(await page.locator('[data-unit="4"] [data-up]').isDisabled());
+    await page.waitForTimeout(1100);
+    await page.locator('#oa-layout-save').click();
     await page.waitForFunction(()=>document.title.includes('客厅新风'));
+    await page.reload();
+    await page.locator('#oa-devices a').first().waitFor();
+    assert.equal(await page.locator('#oa-devices a').first().innerText(),'客厅新风');
+    assert.equal(await page.locator('#oa-devices [aria-current]').getAttribute('href'),'?unit=4');
+    await page.locator('#oa-list .oa-rule').waitFor();
+    await page.locator('#oa-manage').click();
+    await page.fill('[data-unit="4"] input','不保存');
+    await page.locator('[data-unit="4"] [data-down]').click();
+    await page.locator('#oa-return').click();
+    await page.locator('#oa-dashboard').waitFor();
+    assert.equal(await page.locator('#oa-devices a').first().innerText(),'客厅新风');
     await page.getByRole('link',{name:/书房/}).click();
     await page.locator('#oa-list .oa-muted').waitFor();
     assert.equal(rules[1].length,0);

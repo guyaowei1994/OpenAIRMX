@@ -5,6 +5,7 @@ void setup() {
   storageReady = prefs.begin(storageName, false);
   if (!storageReady) { Serial.println("Preferences unavailable"); return; }
   for (unsigned i=0; i<capacity; ++i) units[i].load(i);
+  loadLayout();
   readHome(prefs.getString("homeWifi"), homeSSID, homePassword);
   WiFi.persistent(false);
   WiFi.mode(WIFI_AP);
@@ -31,6 +32,7 @@ void setup() {
   http.on("/aw", HTTP_GET, [] { registerDevice(false); });
   http.on("/eagle", HTTP_GET, [] { registerDevice(true); });
   http.on("/api/ota", HTTP_POST, finishOta, receiveOta);
+  http.on("/api/layout", HTTP_POST, saveLayout);
   http.on("/api/name", HTTP_POST, [] { dispatch(&Appliance::renameUnit); });
   http.on("/gettime", HTTP_GET, [] {
     if (!fromDeviceNetwork()) { http.send(404); return; }
@@ -45,7 +47,9 @@ void setup() {
     http.send(200,"application/json",String("{\"version\":\"")+firmwareVersion+
       "\",\"slot\":\"" + esp_ota_get_running_partition()->label + "\",\"uptime\":" + (millis()/1000) +
       ",\"clients\":" + WiFi.softAPgetStationNum() + ",\"sessions\":" + sessions +
-      ",\"connections\":" + acceptedClients + ",\"clock\":" + (clockReady() ? "true}" : "false}"));
+      ",\"connections\":" + acceptedClients + ",\"replaced\":" + replacedSessions +
+      ",\"conflicts\":" + conflictingSessions + ",\"noChannelTimeouts\":" + noChannelTimeouts +
+      ",\"clock\":" + (clockReady() ? "true}" : "false}"));
   });
   http.on("/api/state", HTTP_GET, [] { dispatch(&Appliance::stateResponse); });
   http.on("/api/home", HTTP_POST, configureHome);

@@ -15,7 +15,7 @@ FILES = {
     "bootloader.bin": 0x0, "partitions.bin": 0x8000,
     "boot_app0.bin": 0xe000, "OpenAIRMX-S3-OTA.bin": 0x10000,
 }
-VERSION = "0.5.1"
+VERSION = "0.5.3"
 
 
 def validate():

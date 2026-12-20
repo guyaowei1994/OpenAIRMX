@@ -2,7 +2,11 @@
 
 用一块 ESP32-S3 N16R8 集中管理家里的秒新 AirWater A3S 加湿器和 AirPro 新风机。手机连家庭 Wi-Fi，打开一个网址就能切换房间、看读数、设置不同的开关机时间。控制器独立提供热点、本地 DNS、HTTP 和 MQTT 服务，无需原厂云、Home Assistant 或常开电脑。
 
-**v0.5.1** · 一台 A3S 实机已验证配对保留和状态接收。3 台 A3S 与 3 台 AirPro 混合运行通过软件模拟。AirPro 尚无真机验证，6 台是本版配置上限，未做六机实测。
+**v0.5.3 已修复重连后可能一直显示「等待状态」的问题。** 使用 v0.5.1 的用户可直接[网页升级](#网页升级)，无需重置配对。更新仓库不会自动升级已安装的控制器。
+
+同一设备快速重连时，控制器会核对客户端标识、来源地址和设备主题，再接替旧连接。已经完成 MQTT 握手却一直没有绑定设备或缺少订阅的连接会在约 20 秒后被清理，让设备重新连接。实际重新上线时间取决于设备自身的重试周期。
+
+一台 A3S 实机已验证配对保留和状态接收。3 台 A3S 与 3 台 AirPro 混合运行通过软件模拟。AirPro 尚无真机验证，6 台是本版配置上限，未做六机实测。
 
 ## 一句话安装
 
@@ -16,16 +20,16 @@
 
 ## 界面截图
 
-| 多设备与 AirPro · 模拟 | 加湿器首页 · 演示 | 新增定时 · iPhone 实拍 | 缺水提示 · iPhone 旧版实拍 |
+| 多设备与 AirPro · 模拟 | 设备管理 · 模拟 | 新增定时 · iPhone 实拍 | 缺水提示 · iPhone 旧版实拍 |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/airpro-demo.png" width="200" alt="多设备选择、AirPro 风量和滤网模拟数据"> | <img src="docs/screenshots/dashboard-demo.jpg" width="200" alt="湿度、水位和目标湿度演示"> | <img src="docs/screenshots/schedule-iphone.jpg" width="200" alt="新增定时弹窗"> | <img src="docs/screenshots/no-water-iphone.jpg" width="200" alt="旧版加湿器缺水时的手机界面"> |
+| <img src="docs/screenshots/airpro-demo.png" width="200" alt="多设备选择、AirPro 风量和滤网模拟数据"> | <img src="docs/screenshots/manager-demo.png" width="200" alt="修改设备名称和调整顺序"> | <img src="docs/screenshots/schedule-iphone.jpg" width="200" alt="新增定时弹窗"> | <img src="docs/screenshots/no-water-iphone.jpg" width="200" alt="旧版加湿器缺水时的手机界面"> |
 
 ## 添加设备
 
 1. 手机加入控制器热点 `miaoxin`，使用公开配网密码 `miaoxin666`，打开 [192.168.4.1](http://192.168.4.1/)。在「家庭 Wi-Fi」里设置 2.4 GHz 家庭网络。连接成功后，记下页面显示的家庭网址。手机切回家中 Wi-Fi，建议收藏这个网址。
 2. **新增 A3S** 时，仅对需要重新配网的设备操作。按[上游 A3S 配网说明](https://github.com/dext0r/airmx/tree/03ea159d004fbc7394931514aa56ef1f290a4c90#adding-the-humidifier-to-home-assistant)，长按电源和加水键约 3 秒会重置配网。先确认机型和机身说明，已连好的设备不用重置。控制页出现设备后，在「设备设置」选择实际用水并保存。当前支持类型 20。
 3. **新增 AirPro 新风机** 为实验功能。可按 [Open AIRMX 蓝牙配网项目](https://github.com/openairmx/setup) 使用支持 Web Bluetooth 的浏览器，将控制器热点的名称和密码提供给新风机。此处使用控制器热点参数。需实机核对蓝牙配网、设备注册、订阅与回报。密钥由控制器本地保存，未开放第三方页面最后的密钥导出接口，以本地设备列表和状态为准。
-4. 第二台完成注册后，首页上方会出现设备列表。点选对应的卡片，在「设备设置」里改成房间名。单台可直接打开 `/?unit=1`，第二台用 `/?unit=2`。离线设备保留原位置和定时。注册记录与设备身份绑定，暂不提供网页删除或重新绑定密钥。
+4. 只有一台时隐藏标签栏，在「设备设置」中修改名称。第二台注册后，点顶部文字标签切换设备。点右侧三横线进入「管理设备」，修改名称、用上下箭头调整顺序后保存。清空名称可恢复默认名称。排序不改变设备编号和定时归属。单台可直接打开 `/?unit=1`，第二台用 `/?unit=2`。离线设备保留原位置和定时。注册记录与设备身份绑定，暂不提供网页删除或重新绑定密钥。
 5. 每台设备分别保存最多 12 条每周定时，按北京时间执行。控制器重启后打开网页校时，校时前暂停执行。倒计时不跨重启，倒计时进行中不允许升级。设备离线时不会将操作转发给其他设备。
 
 | 功能 | A3S 加湿器 | AirPro 新风机（待实测） |
@@ -52,8 +56,8 @@
 
 ## 诊断和开发
 
-- `GET /api/health` 返回固件版本、启动分区、运行秒数、热点客户端数、MQTT 会话数和时钟状态。客户端数可能包括手机。
-- `GET /api/state?unit=1` 返回单机状态和不含密钥的设备目录。多台时写操作必须明确指定 `unit`。命令和定时以设备的独立状态处理，未获确认会提示超时。
+- `GET /api/health` 返回固件版本、启动分区、运行秒数、热点客户端数、MQTT 会话数和时钟状态。客户端数可能包括手机。自本次启动以来的旧连接替换、冲突和缺失通道超时次数分别记录在 `replaced`、`conflicts`、`noChannelTimeouts` 中。
+- `GET /api/state?unit=1` 返回单机状态和不含密钥的设备目录。`mqtt` 表示控制通道是否可用，`reportAge` 是距上次有效状态上报的秒数，启动以来尚未收到时为 `null`。多台时写操作必须明确指定 `unit`。命令和定时以设备的独立状态处理，未获确认会提示超时。
 - 参考 [A3S 社区协议](https://github.com/dext0r/airmx/tree/03ea159d004fbc7394931514aa56ef1f290a4c90)、[AirPro 注册](https://github.com/openairmx/server/blob/72e1c3cb3430a19cc4d5b1d1f57bc40be8d10036/server.mjs)、[AirPro 消息与设备字段](https://github.com/openairmx/airmx/tree/02298eb69f34876143e4955b6660d5cd9d2631a5/src)及[新风机字段记录](https://github.com/cloverstd/airmx/blob/ce9bc04001951ba0359382879443f72d86bc35f4/docs/07-fields.md)。
 - [多设备注册和路由](OpenAIRMX/Fleet.h) · [设备状态与控制](OpenAIRMX/Appliance.h) · [本地协议](OpenAIRMX/Protocol.h) · [OTA](OpenAIRMX/Ota.h) · [ESP32-S3 OTA 说明](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/system/ota.html)
 
@@ -70,6 +74,7 @@ npm install --no-save playwright
 npx playwright install chromium
 node tests/page_test.cjs
 node tests/multi_page.cjs
+node tests/tabs.cjs
 python3 -m pip install pyserial==3.5
 python3 tests/installer_test.py
 ```

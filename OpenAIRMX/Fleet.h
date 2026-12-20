@@ -2,9 +2,105 @@
 
 Appliance units[capacity];
 
+// Only the display order changes. Routes, saved schedules and links use fixed slots.
+unsigned displayOrder[capacity];
+
+struct DeviceLayout {
+  unsigned order[capacity];
+  String names[capacity];
+
+  bool decode(const String &text, bool loading) {
+    if (!text.length() || text.length()>1024 || strstr(text.c_str(),"\\u0000")) return false;
+    cJSON *root = parse(text.c_str());
+    bool valid = cJSON_IsArray(root);
+    bool seen[capacity] = {};
+    unsigned count = 0;
+    if (valid) {
+      const cJSON *item = nullptr;
+      cJSON_ArrayForEach(item,root) {
+        int id = number(item,"unit",1,capacity);
+        const auto *label = cJSON_GetObjectItemCaseSensitive(item,"name");
+        if (!cJSON_IsObject(item) || id<1 || seen[id-1] || !units[id-1].registered ||
+            !cJSON_IsString(label) || strlen(label->valuestring)>48) { valid=false; break; }
+        unsigned slot = id-1;
+        names[slot] = label->valuestring;
+        if (names[slot].length()!=strlen(label->valuestring)) { valid=false; break; }
+        for (char c : names[slot]) if (uint8_t(c)<32) valid=false;
+        if (!valid) break;
+        names[slot].trim();
+        order[count++] = slot;
+        seen[slot] = true;
+      }
+    }
+    cJSON_Delete(root);
+    if (!valid || !count) return false;
+    // A device may have joined since the layout was stored. Keep its old label
+    // at boot, but never silently overwrite a device missed by a stale editor.
+    for (auto &u : units) if (!seen[u.slot]) {
+      if (u.registered && !loading) return false;
+      order[count++] = u.slot;
+      names[u.slot] = u.name;
+    }
+    return true;
+  }
+
+  void apply() const {
+    for (unsigned i=0;i<capacity;++i) {
+      displayOrder[i] = order[i];
+      units[i].name = names[i];
+    }
+  }
+
+  void commit() const {
+    String json = "[";
+    for (unsigned slot : order) {
+      if (!units[slot].registered) continue;
+      if (json.length()>1) json+=',';
+      json += String("{\"unit\":")+(slot+1)+",\"name\":"+quoted(names[slot])+"}";
+    }
+    json += ']';
+    if (prefs.getString("layout")!=json && prefs.putString("layout",json)!=json.length()) {
+      http.send(500,"text/plain","保存失败，请重试"); return;
+    }
+    apply();
+    http.send(200,"application/json","{}");
+  }
+};
+
+void loadLayout() {
+  for (unsigned i=0;i<capacity;++i) displayOrder[i] = i;
+  DeviceLayout layout;
+  if (layout.decode(prefs.getString("layout"),true)) layout.apply();
+}
+
+void saveLayout() {
+  if (!allowWebRequest(true)) return;
+  DeviceLayout layout;
+  if (!layout.decode(http.arg("plain"),false)) {
+    http.send(400,"text/plain","请检查设备名称，或刷新后重新编辑设备列表"); return;
+  }
+  layout.commit();
+}
+
+// Pages opened before the upgrade can still rename one device.
+void Appliance::renameUnit() {
+  if (!allowWebRequest(true)) return;
+  String label = http.arg("plain");
+  label.trim();
+  if (!registered || !label.length() || label.length()>48) { http.send(400); return; }
+  for (char c : label) if (uint8_t(c)<32) { http.send(400); return; }
+  DeviceLayout layout;
+  for (unsigned i=0;i<capacity;++i) {
+    layout.order[i] = displayOrder[i];
+    layout.names[i] = i==slot ? label : units[i].name;
+  }
+  layout.commit();
+}
+
 String inventory() {
   String result = "[";
-  for (auto &u : units) {
+  for (unsigned slot : displayOrder) {
+    auto &u = units[slot];
     if (!u.registered) continue;
     if (result.length() > 1) result += ',';
     result += String("{\"unit\":") + (u.slot + 1) + ",\"model\":\"" + u.model() +
@@ -89,6 +185,8 @@ void drop(Link &c) {
   c.owner = -1;
 }
 
+unsigned replacedSessions = 0, conflictingSessions = 0, noChannelTimeouts = 0;
+
 bool route(Link &c, const std::string &topic, bool report) {
   if (topic.empty() || topic.find('\0') != std::string::npos) return false;
   int match = -1;
@@ -105,12 +203,33 @@ bool route(Link &c, const std::string &topic, bool report) {
   if (match < 0) return false;
   if (c.owner >= 0) return true;
   auto &u = units[match];
-  if (u.link && u.link->socket.connected()) return false;
+  if (u.link && u.link->socket.connected()) {
+    // A reconnect can beat the previous socket's keepalive timeout. Only
+    // replace it for the same peer, client and specific device topic.
+    if (c.session.id.empty() || c.session.id != u.link->session.id ||
+        c.socket.remoteIP() != u.link->socket.remoteIP() ||
+        (!report && topic != air::commandTopic(u.pro,u.deviceId))) {
+      ++conflictingSessions;
+      return false;
+    }
+    ++replacedSessions;
+  }
   if (u.link) drop(*u.link);
   c.owner = match;
   u.link = &c;
   u.lastStatusRequest = millis()-15000;
   return true;
+}
+
+// A PING is not proof that the appliance can receive status requests.
+// Bound the lifetime of a refused, missing or later lost subscription.
+bool missingChannel(Link &c, uint32_t now) {
+  if (!c.session.ready) return false;
+  if (c.owner >= 0 && !c.session.subscribed.empty()) {
+    c.channelAt = now;
+    return false;
+  }
+  return now - c.channelAt >= 20000u;
 }
 
 unsigned acceptedClients = 0;
@@ -122,7 +241,7 @@ void brokerTick() {
       if (c.socket.connected()) continue;
       drop(c);
       c.socket = incoming;
-      c.lastPacket = millis();
+      c.channelAt = c.lastPacket = millis();
       c.session.send = [&c](const air::Bytes &data) {
         return c.socket.write(data.data(),data.size()) == data.size();
       };
@@ -136,6 +255,11 @@ void brokerTick() {
     if (!c.session.send) continue;
     unsigned timeout = c.session.ready && c.session.keepalive ? c.session.keepalive * 1500u : 30000u;
     if (!c.socket.connected() || millis()-c.lastPacket >= timeout) { drop(c); continue; }
+    if (missingChannel(c,millis())) {
+      ++noChannelTimeouts;
+      drop(c);
+      continue;
+    }
     for (int budget = 1024; budget && c.socket.available(); --budget) {
       int byte = c.socket.read();
       if (byte < 0) break;
