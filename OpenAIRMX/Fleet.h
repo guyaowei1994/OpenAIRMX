@@ -139,7 +139,11 @@ void registerDevice(bool pro) {
   const auto *type = cJSON_GetObjectItemCaseSensitive(root,"type");
   const auto *mac = cJSON_GetObjectItemCaseSensitive(root,"mac");
   const auto *key = cJSON_GetObjectItemCaseSensitive(root,"key");
-  bool supported = pro || (cJSON_IsNumber(type) && type->valuedouble == 20) ||
+  // 20 = AirWater A3S, 21 = AirWater A3S V2 (Tion Iris). Both use the humidifier
+  // protocol; V2 additionally expects the electrolysis defaults in the reply.
+  bool v2 = (cJSON_IsNumber(type) && type->valuedouble == 21) ||
+            (cJSON_IsString(type) && !strcmp(type->valuestring,"21"));
+  bool supported = pro || v2 || (cJSON_IsNumber(type) && type->valuedouble == 20) ||
                    (cJSON_IsString(type) && !strcmp(type->valuestring,"20"));
   std::array<unsigned,6> bytes{};
   String addr = cJSON_IsString(mac) ? mac->valuestring : "";
@@ -172,6 +176,14 @@ void registerDevice(bool pro) {
         prefs.putString(u.pref("device").c_str(),record) != record.length()) { http.send(500); return; }
     u.load(u.slot);
     if (!u.registered) { http.send(500); return; }
+  }
+  if (!pro && v2) {
+    http.send(200,"application/json",String("{\"status\":200,\"data\":{\"awId\":") + u.deviceId +
+      ",\"electrolysisLevel1OpenTime\":60,\"electrolysisLevel1OffTime\":120,"
+      "\"electrolysisLevel2OpenTime\":600,\"electrolysisLevel2OffTime\":600,"
+      "\"electrolysisLevel3OpenTime\":1200,\"electrolysisLevel3OffTime\":1200,"
+      "\"electrolysisLevel4OpenTime\":1800,\"electrolysisLevel4OffTime\":1800}}}");
+    return;
   }
   http.send(200,"application/json",String("{\"status\":200,\"data\":{\"") +
             (pro ? "eagleId" : "awId") + "\":" + u.deviceId + "}}");

@@ -104,18 +104,33 @@ int main(){
   http.args={{"plain",R"([{"unit":1,"name":"床边"}])"}};
   saveLayout();assert(http.status==200);
   assert(units[0].deviceId==13330 && units[0].waterType==2 && units[0].ruleCount==1);
-  auto pair=[](unsigned i,bool pro,std::string key){
+  auto pair=[](unsigned i,bool pro,std::string key,const char *type="20"){
     http.args={{"path",pro?"eagle/GET/genId":"aw/GET/genId"},
-      {"params","{\"type\":20,\"mac\":\"123456789ab"+std::to_string(i)+"\",\"key\":\""+key+"\"}"}};
+      {"params",std::string("{\"type\":")+type+",\"mac\":\"123456789ab"+std::to_string(i)+"\",\"key\":\""+key+"\"}"}};
     registerDevice(pro);
   };
+  // Unknown humidifier types (A3S_V2 reports 21) must not take a slot.
+  pair(1,false,"unsupported","22");
+  assert(http.status==400 && !units[1].registered);
   std::string sent[capacity];
   for(unsigned i=0;i<capacity;i++){
     bool pro=i>=3;
     auto &u=units[i];
     auto &c=links[i];
     std::string key="k"+std::to_string(i);
-    if(i){pair(i,pro,key);assert(http.status==200);pair(i,pro,key);assert(http.status==200);}
+    // Unit 2 is an A3S V2, which registers as type 21 and expects electrolysis defaults.
+    const bool v2=!pro && i==1;
+    if(i){
+      pair(i,pro,key,v2?"21":"20");assert(http.status==200);
+      pair(i,pro,key,v2?"21":"20");assert(http.status==200);
+      if(v2){
+        assert(http.response.find("\"awId\":13331")!=std::string::npos);
+        assert(http.response.find("\"electrolysisLevel1OpenTime\":60")!=std::string::npos);
+        assert(http.response.find("\"electrolysisLevel4OffTime\":1800")!=std::string::npos);
+      }else{
+        assert(http.response.find("electrolysis")==std::string::npos);
+      }
+    }
     assert(u.registered && u.deviceId==13330+i && u.pro==pro);
     assert(u.signingKey==key);
     std::string tx=air::commandTopic(pro,u.deviceId);
